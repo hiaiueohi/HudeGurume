@@ -1,6 +1,6 @@
 (function(root){
   const $=s=>document.querySelector(s),stages=['address','design','print'];let stage='address',reviewId=null,initialized=false,refreshing=false,backCopiesEdited=false;
-  function message(text){$('#stepDescription').textContent=text;}
+  function message(text){root.setStatus?.(text,true);}
   function renderReview(){
     const data=root.PostcardAddressApp.summary(),design=root.PostcardDesignApp.review();if(!design)return;
     const records=data.selected;let index=records.findIndex(r=>r.id===reviewId);if(index<0)index=0;const record=records[index];reviewId=record?.id||null;
@@ -31,9 +31,8 @@
     if(!initialized||refreshing)return;refreshing=true;
     try{
       const data=root.PostcardAddressApp.summary(),count=data.selected.length;
-      $('#addressStepCount').textContent=count+'人';$('#saveState').textContent=data.ready?'✓ 住所録は自動保存':'住所録の保存先を確認';$('#saveState').classList.toggle('error',!data.ready);
-      const copy={address:['まずは、送る相手を選びましょう','宛先を追加し、送る相手にチェックを付けたら「次へ」。'],design:['好きな絵柄を選んで、あいさつを入れましょう','右のはがきをクリックすると、文字や位置を大きく見ながら編集できます。'],print:['表と裏を見て、最後の確認です','印刷する面を選ぶと、プリンターの設定に進めます。']}[stage];
-      $('#stepTitle').textContent=copy[0];message(copy[1]);$('#flowFooterTitle').textContent=stage==='address'?(data.total?'印刷する相手：'+count+'人':'まずは宛先を追加しましょう'):stage==='design'?'絵柄と文面を確認したら、仕上がりへ':'表と裏を確認してから、右の印刷ボタンへ';
+      $('#addressStepCount').textContent=count+'人';$('#saveState').hidden=data.ready;$('#saveState').textContent='住所録を保存できない状態です。右上の「バックアップ・復元」から保存先を確認してください。';
+      $('#flowFooterTitle').textContent=stage==='address'?(data.total?'印刷する相手：'+count+'人':'まずは宛先を追加しましょう'):stage==='design'?'絵柄と文面を確認したら、仕上がりへ':'表と裏を確認してから、右の印刷ボタンへ';
       $('#flowFooterDescription').textContent=stage==='address'?'名前を選ぶと、おもて面の仕上がりを確認できます。':stage==='design'?'絵柄・あいさつ文は自動で保存されます。':'宛先 '+count+'人を選択中 ・ 最初は1枚だけ試し刷り';
       $('#flowPrevious').hidden=stage==='address';$('#flowNext').hidden=stage==='print';$('#flowNext').textContent=stage==='address'?'次へ：うら面をつくる →':'次へ：仕上がり・印刷 →';
       if(stage==='print')renderReview();
@@ -50,7 +49,7 @@
   function init(){
     initialized=true;
     $('.menu-content').append($('.storage-location'));
-    const toolbar=document.createElement('div');toolbar.className='address-search-tools';const search=$('.search-wrap');search.before(toolbar);toolbar.append(search,$('.address-filters'));
+    const toolbar=document.createElement('div');toolbar.className='address-search-tools';const search=$('.search-wrap');search.before(toolbar);toolbar.append(search);
     const advanced=document.createElement('details');advanced.className='front-settings';const summary=document.createElement('summary');summary.textContent='年賀の表示・印刷位置などの設定';advanced.append(summary,$('#addressPane .print-panel'));$('#addressPane .preview-column').append(advanced);
     for(const id of stages){const button=$('#'+id+'Tab');button.onclick=()=>go(id);button.onkeydown=e=>{const current=stages.indexOf(stage),index=e.key==='Home'?0:e.key==='End'?2:e.key==='ArrowRight'?(current+1)%3:e.key==='ArrowLeft'?(current+2)%3:null;if(index!==null){e.preventDefault();go(stages[index],true);}};}
     $('#flowNext').onclick=()=>go(stage==='address'?'design':'print');$('#flowPrevious').onclick=()=>go(stage==='print'?'design':'address');

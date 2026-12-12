@@ -6,14 +6,15 @@
     address:{width:19,height:100,size:14,min:8,horizontal:{width:62,height:14}},
     building:{width:10,height:95,size:12,min:7,horizontal:{width:62,height:10}},
     names:{width:31,height:88,size:24,min:10,horizontal:{width:72,height:28}},
-    joint:{width:17,height:88,size:24,min:8,horizontal:{width:72,height:17}},
+    joint:{width:21,height:88,size:16,min:8,horizontal:{width:72,height:30}},
     sender:{width:19,height:56,size:9,min:5,horizontal:{width:70,height:18}},
     senderzip:{width:34,height:6,size:9,min:6,horizontal:{width:34,height:6}},
     newyear:{width:9,height:26,size:11,min:7,horizontal:{width:24,height:9}},
     postal:{size:14,min:9}
   };
   // 連名があるときは、氏名の枠の左側（横書きでは下側）を連名の枠として分ける。
-  const NAMES_WITH_JOINT={width:13,horizontal:{width:72,height:12}};
+  // 連名は標準で氏名の3分の2の大きさ。3人までは人数が変わっても同じ大きさで収まる幅にしてある。
+  const NAMES_WITH_JOINT={width:10,horizontal:{width:72,height:12}},JOINT_RATIO=2/3;
   // 縦書きの日本語は文字を立てるが、英字の氏名や住所は横に寝かせるのが宛名の通例。
   const orientation=text=>/[A-Za-z]{3,}/.test(text||'')?'mixed':'upright';
   function el(tag,cls,text){const n=document.createElement(tag);n.className=cls;if(text!==undefined)n.textContent=text;return n;}
@@ -119,9 +120,9 @@
         const size=shrinkToFit(node,max,box.min);
         node.dataset.fitKey=fitKey;node.dataset.fitSize=size;
       }
-      // 連名の大きさを指定していないときは、氏名と連名を同じ大きさにそろえる（小さいほうに合わせる）。
+      // 宛先の氏名の大きさは連名の人数に左右させない。連名は氏名より大きくはしない。
       const names=page.querySelector('[data-layout-element="names"]'),joint=page.querySelector('[data-layout-element="joint"]');
-      if(names&&joint&&!joint.dataset.ownSize){const size=Math.min(Number(names.dataset.fitSize),Number(joint.dataset.fitSize));for(const node of [names,joint])node.style.fontSize=size+'pt';}
+      if(names&&joint&&!joint.dataset.ownSize)joint.style.fontSize=Math.min(Number(names.dataset.fitSize),Number(joint.dataset.fitSize))+'pt';
     }finally{if(detached)page.remove();}
     return page;
   }
@@ -141,9 +142,10 @@
       // 枠の大きさは縦書き／横書きごとの標準値。拡大編集で指定した場合はその値を使う。
       const base=key==='names'&&hasJoint?{...box,...NAMES_WITH_JOINT}:box,standard=vertical?base:base.horizontal;
       node.style.width=(p.width||standard.width)+'mm';node.style.height=(p.height||standard.height)+'mm';
-      // 連名の文字サイズを指定していなければ、氏名に指定した大きさを引き継ぐ。
-      const size=key==='joint'?p.fontSize||L.resolve(state.frontLayout,r.id,'names').fontSize:p.fontSize;
-      node.dataset.maxSize=size||box.size;
+      // 連名の文字サイズを指定していなければ、氏名の大きさの3分の2にする。
+      const namesSize=L.resolve(state.frontLayout,r.id,'names').fontSize;
+      const size=key==='joint'?p.fontSize||(namesSize?Math.round(namesSize*JOINT_RATIO*2)/2:box.size):p.fontSize||box.size;
+      node.dataset.maxSize=size;
       if(key==='joint'){if(p.fontSize)node.dataset.ownSize='1';else delete node.dataset.ownSize;}
     }
     return fit(page);

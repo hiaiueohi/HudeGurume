@@ -7,7 +7,7 @@ let state = {records: [], sender: {}, offsetX: 0, offsetY: 0};
 let active = null;
 let selected = new Set();
 let importFile = null, pendingImport = [], importToken = 0;
-let selectedOnly=false,statusTimer;
+let statusTimer;
 function notifyChange(){window.dispatchEvent(new Event('postcard-changed'));}
 
 function setStatus(message, error = false) {
@@ -65,6 +65,8 @@ function commit(next, message, {recover = false} = {}) {
 function values(form) { return Object.fromEntries(new FormData(form)); }
 function fill(form, data) {
   form.reset();
+  // 隠し項目（宛先のID）は reset では消えないため、前に編集した人の上書きにならないよう空にする。
+  for (const field of form.elements) if (field.type === 'hidden') field.value = '';
   for (const [k, v] of Object.entries(data)) if (form.elements[k]) form.elements[k].value = v;
 }
 function el(tag, className, text) {
@@ -85,7 +87,7 @@ for (const button of document.querySelectorAll('[data-close]')) {
 function filteredRecords() {
   const normalize=text=>String(text).normalize('NFKC').toLocaleLowerCase().replace(/[\s\-ー－]/g,'');
   const query = normalize($('#search').value);
-  return state.records.filter(r => (!selectedOnly||selected.has(r.id))&&normalize([r.name,r.address,r.building,r.zip,r.memo||''].join(' ')).includes(query));
+  return state.records.filter(r => normalize([r.name,r.address,r.building,r.zip,r.memo||''].join(' ')).includes(query));
 }
 function refilter(){const visible=filteredRecords();if(!visible.some(r=>r.id===active))active=visible[0]?.id||null;renderList();preview();}
 function updateSelection() {
@@ -108,12 +110,11 @@ function renderList() {
   const visible = filteredRecords();
   $('#list').replaceChildren();
   $('#totalCount').textContent = state.records.length + '人';
-  $('#exportExcel').disabled = $('#exportListCSV').disabled = !state.records.length;
+  $('#exportExcel').disabled = !state.records.length;
   $('#emptyState').hidden = state.records.length > 0;
   $('#noResults').hidden = !state.records.length || visible.length > 0;
-  $('#noResults').textContent=selectedOnly?'印刷する人が見つかりません。「全員」に戻して宛先を選べます。':'一致する宛先がありません。検索する言葉を変えてください。';
-  $('#clearSearch').hidden=!$('#search').value;
-  $('#visibleCount').textContent = visible.length + ' / ' + state.records.length + '人を表示 ・ 変更を自動保存';
+    $('#clearSearch').hidden=!$('#search').value;
+  $('#visibleCount').textContent = (visible.length === state.records.length ? '' : visible.length + ' / ') + state.records.length + '人';
   for (const r of visible) {
     const row = el('tr', 'entry' + (r.id === active ? ' active' : ''));
     const checkCell = el('td');
@@ -121,7 +122,7 @@ function renderList() {
     check.type = 'checkbox';
     check.checked = selected.has(r.id);
     check.setAttribute('aria-label', r.name + 'を印刷対象にする');
-    check.onchange = () => { check.checked ? selected.add(r.id) : selected.delete(r.id); selectedOnly?refilter():renderList(); };
+    check.onchange = () => { check.checked ? selected.add(r.id) : selected.delete(r.id); renderList(); };
     checkCell.append(check);
     const nameCell = el('td');
     const name = el('button', 'person-button', r.name);
@@ -221,21 +222,18 @@ function openFrontLayoutEditor(){
 }
 function updatePreviewLabels() {
   const r = state.records.find(r => r.id === active);
-  $('#previewBadge').textContent = r ? (selected.has(r.id) ? '印刷対象' : '確認のみ') : '記入例';
   $('#previewCaption').textContent = r ? r.name + (r.honorific ? ' ' + r.honorific : '') : '宛先を追加すると、ここに表示されます。';
-  $('#editActive').disabled = !r;
   $('#openFrontLayoutEditor').disabled=!r;
   const visible=filteredRecords(),index=visible.findIndex(x=>x.id===active);
   $('#previousRecipient').disabled=index<=0;$('#nextRecipient').disabled=index<0||index===visible.length-1;
   $('#recipientPage').textContent=index>=0?(index+1)+' / '+visible.length:r?'一覧の対象外':'宛先の記入例';
-  $('#activeRecipientSelected').disabled=!r;$('#activeRecipientSelected').checked=Boolean(r&&selected.has(r.id));
 }
 function preview() {
   const r = state.records.find(r => r.id === active) || {name: '山田 太郎', honorific: '様', zip: '1234567', address: '東京都千代田区丸の内1-2-3', building: 'サンプルマンション101号室'};
   $('#preview').replaceChildren(card(r));
   if(state.records.length&&!active){const empty=el('p','preview-no-result','該当する宛先がありません。検索や表示の絞り込みを変更してください。');$('#preview').replaceChildren(empty);$('#previewCaption').textContent='表示できる宛先がありません';}
   updatePreviewLabels();
-  if(state.records.length&&!active){$('#previewCaption').textContent='表示できる宛先がありません';$('#previewBadge').textContent='該当なし';}
+  if(state.records.length&&!active){$('#previewCaption').textContent='表示できる宛先がありません';}
   notifyChange();
 }
 $('#recipient').onsubmit = event => {
@@ -259,20 +257,17 @@ $('#memoForm').onsubmit = event => { event.preventDefault(); saveMemo($('#memoTe
 $('#memoText').oninput = updateMemoCount;
 $('#memoClear').onclick = () => { if (confirm('このメモを消しますか？')) saveMemo(''); };
 $('#add').onclick = () => openEditor();
-$('#editActive').onclick = () => openEditor(active);
 $('#openFrontLayoutEditor').onclick=$('#preview').onclick=openFrontLayoutEditor;
 $('#preview').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openFrontLayoutEditor();}};
 $('#search').oninput = refilter;
 $('#clearSearch').onclick=()=>{$('#search').value='';refilter();$('#search').focus();};
-for(const [id,only]of [['showAllRecipients',false],['showSelectedRecipients',true]])$('#'+id).onclick=()=>{selectedOnly=only;for(const [other,on]of [['showAllRecipients',!only],['showSelectedRecipients',only]]){$('#'+other).classList.toggle('active',on);$('#'+other).setAttribute('aria-pressed',String(on));}refilter();};
 for(const [id,direction]of [['previousRecipient',-1],['nextRecipient',1]])$('#'+id).onclick=()=>{const visible=filteredRecords(),index=visible.findIndex(r=>r.id===active),next=visible[index+direction];if(next)choose(next.id);};
-$('#activeRecipientSelected').onchange=event=>{if(!active)return;event.target.checked?selected.add(active):selected.delete(active);selectedOnly?refilter():renderList();};
 $('#emptyAdd').onclick=()=>$('#add').click();$('#emptyImport').onclick=()=>$('#openImport').click();
 $('#selectAll').onchange = event => {
   for (const r of filteredRecords()) event.target.checked ? selected.add(r.id) : selected.delete(r.id);
-  selectedOnly?refilter():renderList();
+  renderList();
 };
-$('#clearSelection').onclick = () => { selected.clear(); selectedOnly?refilter():renderList(); };
+$('#clearSelection').onclick = () => { selected.clear(); renderList(); };
 $('#delete').onclick = () => {
   const id = $('#recipient').elements.id.value;
   const r = state.records.find(r => r.id === id);
@@ -301,25 +296,20 @@ function download(name, content, type) {
   a.href = url; a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-$('#export').onclick = () => { download('住所録.csv', C.toCSV(state.records), 'text/csv;charset=utf-8'); $('.data-menu').open = false; };
 // 名前・郵便番号・住所・連名・メモの一覧。取り込み用のCSVとは別に、表として読む人向けに書き出す。
-function exportList(kind) {
+function exportExcel() {
   if (!state.records.length) return setStatus('住所録に宛先がありません。先に宛先を追加してください。', true);
   const today = new Date(), stamp = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
-  if (kind === 'excel') download('住所録一覧_' + stamp + '.xlsx', RecipientExport.toXLSX(state.records, today), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  else download('住所録一覧_' + stamp + '.csv', RecipientExport.toCSV(state.records), 'text/csv;charset=utf-8');
-  setStatus(state.records.length + '人分の一覧を' + (kind === 'excel' ? 'Excel' : 'CSV') + 'で出力しました。保存先を選んでください。');
+  download('住所録一覧_' + stamp + '.xlsx', RecipientExcel.toXLSX(state.records, today), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  setStatus(state.records.length + '人分の住所録をExcelで出力しました。');
 }
-$('#exportExcel').onclick = () => exportList('excel');
-$('#exportListCSV').onclick = () => exportList('csv');
+$('#exportExcel').onclick = exportExcel;
 $('#backup').onclick = () => { download('宛名はがき-backup.json', JSON.stringify(state, null, 2), 'application/json'); $('.data-menu').open = false; };
 $('#restoreButton').onclick = () => { $('.data-menu').open = false; $('#restore').click(); };
-$('#sampleCSV').onclick = () => download('住所録の見本.csv', C.toCSV([{name:'山田 太郎', honorific:'様', joint:'', zip:'123-4567', address:'東京都千代田区丸の内1-2-3', building:'○○マンション101号室'}]), 'text/csv;charset=utf-8');
 $('#openImport').onclick = () => {
   importToken++;
   importFile = null; pendingImport = [];
   $('#import').value = '';
-  $('#csvEncoding').value = 'utf-8';
   $('#importFilename').textContent = 'ファイルはまだ選ばれていません';
   $('#applyImport').textContent = '住所録に追加する';
   $('#importReview').hidden = true; $('#applyImport').disabled = true;
@@ -329,6 +319,15 @@ $('#importDialog').addEventListener('close', () => {
   if (!$('#importDialog').open) { importToken++; pendingImport = []; }
 });
 $('#chooseCSV').onclick = () => $('#import').click();
+// Excelの一覧を読み込む。以前のCSVや他のソフトのCSVも、文字コードを自動で判断して読み込める。
+async function readTable(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (bytes[0] === 0x50 && bytes[1] === 0x4B || bytes[0] === 0xD0 && bytes[1] === 0xCF) return RecipientExcel.readXLSX(bytes);
+  if (!/.csv$/i.test(file.name)) throw Error('Excelのファイル（.xlsx）を選んでください。');
+  let text;
+  try { text = new TextDecoder('utf-8', {fatal: true}).decode(bytes); } catch { text = new TextDecoder('shift_jis').decode(bytes); }
+  return C.parseCSV(text);
+}
 async function readImport() {
   const token = ++importToken;
   pendingImport = [];
@@ -340,8 +339,7 @@ async function readImport() {
   const message = $('#importDialog .dialog-message');
   message.hidden = true;
   try {
-    const text = new TextDecoder($('#csvEncoding').value, {fatal:true}).decode(await importFile.arrayBuffer());
-    const records = C.fromCSV(text);
+    const records = C.fromTable(await readTable(importFile));
     if (token !== importToken) return;
     if (!records.length) throw Error('追加できる宛先がありません。見出しの下に氏名・住所を入力してください。');
     pendingImport = records;
@@ -360,16 +358,15 @@ async function readImport() {
     $('#applyImport').textContent = records.length + '人を住所録に追加';
   } catch (error) {
     if (token !== importToken) return;
-    setStatus(error instanceof TypeError ? '文字コードが合いません。「文字コード」を変更してお試しください。' : error.message, true);
+    setStatus(error.message, true);
   }
 }
 $('#import').onchange = event => { if (event.target.files[0]) { importFile = event.target.files[0]; readImport(); } };
-$('#csvEncoding').onchange = readImport;
 $('#applyImport').onclick = () => {
   if (!pendingImport.length) return;
   const added = pendingImport.map(r => ({...r, id: crypto.randomUUID()}));
   const records = [...state.records, ...added];
-  if (!commit({...state, records}, 'CSVから ' + added.length + '人を追加しました。個別登録の宛先と合わせて、住所録は ' + records.length + '人です。')) return;
+  if (!commit({...state, records}, added.length + '人を追加しました。住所録は ' + records.length + '人です。')) return;
   added.forEach(r => selected.add(r.id));
   $('#search').value = '';
   $('#importDialog').close();

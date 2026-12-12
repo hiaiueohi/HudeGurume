@@ -20,3 +20,6 @@ dialog{width:560px;max-width:calc(100vw - 40px);max-height:calc(100vh - 50px);pa
 .storage-location{display:flex;align-items:center;gap:10px;margin:-4px 28px 16px;font-size:11px;color:#718579;flex-wrap:wrap}.storage-label{font-size:10px;border:1px solid #d4dfd6;border-radius:4px;padding:2px 6px;background:#fff}.storage-location .text-button{font-size:11px;margin-left:4px}@media print{.storage-location{display:none!important}}
 /* 連名は氏名から独立した枠。標準では氏名の左（横書きでは下）に置き、氏名と同じ大きさで組む。 */
 .front-card .joint{right:55mm}.front-card .joint.front-horizontal{left:10mm;right:auto;top:71mm}
+
+/* 連名は氏名より小さく組み、行の間を詰めて3人まで同じ大きさで並べる。 */
+.front-card .joint{right:52mm;gap:1mm}.front-card .joint .person{line-height:1.05}

@@ -29,3 +29,7 @@ body{padding-bottom:96px;font-size:15px}.app-header{padding:15px 26px}.brand p{f
 .list-footer{align-items:center}.list-export{display:flex;align-items:center;gap:6px}.list-export-label{font-size:11px;color:#748984;margin-right:2px}
 .list-export button{font-size:12px;padding:5px 10px;font-weight:600;border-color:#d7e3db}.list-export .export-excel{background:#1d6f42;border-color:#1d6f42;color:#fff}.list-export .export-excel:hover:not(:disabled){background:#185c37}
 .list-export button:disabled{opacity:.45;cursor:not-allowed}
+/* 画面を簡潔にするため、大きな見出しと重なる小見出しは出さない。 */
+.eyebrow{display:none}
+.save-warning{margin:8px 26px 0;padding:8px 12px;border-radius:8px;background:#fdecea;color:#a3261b;font-size:13px}
+.list-footer .export-excel{font-size:12px;padding:5px 12px;font-weight:600;background:#1d6f42;border-color:#1d6f42;color:#fff}.list-footer .export-excel:hover:not(:disabled){background:#185c37}.list-footer .export-excel:disabled{opacity:.45;cursor:not-allowed}

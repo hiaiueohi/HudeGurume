@@ -6,7 +6,28 @@
   }
   const headers=['氏名','敬称','連名','郵便番号','住所','建物名','メモ'];const keys=['name','honorific','joint','zip','address','building','memo'];
   function toCSV(records){return '\uFEFF'+[headers,...records.map(r=>keys.map(k=>r[k]||''))].map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');}
-  function fromCSV(text){const rows=parseCSV(text);if(!rows.length)throw Error('CSVが空です');const head=rows.shift().map(s=>s.trim());if(!head.includes('氏名')||!head.includes('住所'))throw Error('見出しに「氏名」と「住所」が必要です');return rows.map((row,i)=>{const r={};keys.forEach((k,j)=>{const n=head.indexOf(headers[j]);r[k]=n<0?'':(row[n]||'').trim();});if(!r.name||!r.address)throw Error(`${i+2}行目の氏名または住所が空です`);if(!head.includes('敬称'))r.honorific='様';if(!r.memo)delete r.memo;if(r.zip&&!validZip(r.zip))throw Error(`${i+2}行目の郵便番号が不正です`);return r;});}
+  // 1行目を見出しとして表を宛先に変える。Excelで出力した一覧（名前）も、以前のCSV（氏名）も読み込める。
+  const columns={name:['名前','氏名'],honorific:['敬称'],joint:['連名'],zip:['郵便番号'],address:['住所'],building:['建物名'],memo:['メモ']};
+  function fromTable(rows){
+    const lines=rows.map((row,index)=>({row:row.map(v=>String(v??'').replace(/\r\n?/g,'\n').trim()),line:index+1})).filter(({row})=>row.some(Boolean));
+    if(!lines.length)throw Error('ファイルが空です');
+    const head=lines.shift().row,at=key=>head.findIndex(h=>columns[key].includes(h));
+    if(at('name')<0||at('address')<0)throw Error('1行目の見出しに「名前」と「住所」が必要です');
+    return lines.map(({row,line})=>{
+      const r={};for(const key of keys){const n=at(key);r[key]=n<0?'':row[n]||'';}
+      // 一覧では連名をコンマ区切りの1行で書き出すので、1行に1名へ戻す。
+      r.joint=r.joint.split(/\r?\n|[,，、]/).map(s=>s.trim()).filter(Boolean).join('\n');
+      // Excelが数値として扱った郵便番号は先頭の0が消えているので補う。
+      if(/^\d{5,6}$/.test(r.zip))r.zip=r.zip.padStart(7,'0');
+      if(!r.name||!r.address)throw Error(line+'行目の名前または住所が空です');
+      // 敬称が空欄なら「様」。一覧では敬称なしを「なし」と書き出す。
+      if(at('honorific')<0||!r.honorific)r.honorific='様';else if(r.honorific==='なし')r.honorific='';
+      if(!r.memo)delete r.memo;
+      if(r.zip&&!validZip(r.zip))throw Error(line+'行目の郵便番号が不正です');
+      return r;
+    });
+  }
+  function fromCSV(text){return fromTable(parseCSV(text));}
   function zipDigits(v){return String(v||'').replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/[-ー－\s]/g,'');}
   function validZip(v){return /^\d{7}$/.test(zipDigits(v));}
   function formatZip(v){const digits=zipDigits(v);return validZip(digits)?digits.slice(0,3)+'-'+digits.slice(3):String(v||'');}
@@ -66,5 +87,5 @@
     if(s.frontLayout!==undefined){const L=typeof module!=='undefined'?require('./front-layout.js'):root.FrontLayout;result.frontLayout=L.validate(s.frontLayout);for(const id of Object.keys(result.frontLayout.records))if(!ids.has(id))delete result.frontLayout.records[id];}
     return result;
   }
-  const api={parseCSV,toCSV,fromCSV,zipDigits,validZip,formatZip,verticalAddress,validateState,MEMO_LIMIT,SIZE_FIELDS,shiftRanges,setRange};if(typeof module!=='undefined')module.exports=api;root.PostcardCore=api;
+  const api={parseCSV,toCSV,fromCSV,fromTable,zipDigits,validZip,formatZip,verticalAddress,validateState,MEMO_LIMIT,SIZE_FIELDS,shiftRanges,setRange};if(typeof module!=='undefined')module.exports=api;root.PostcardCore=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
